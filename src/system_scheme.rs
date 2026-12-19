@@ -9,7 +9,9 @@
 //! An explicit `RICEBOWL_COLOR_SCHEME` (never exported by RiceBowl) overrides everything.
 
 use std::io::{BufRead, BufReader, Read};
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -141,6 +143,22 @@ pub fn resolve(
     env("GTK_THEME").as_deref().and_then(gtk_theme_is_dark)
 }
 
+static CACHED: AtomicU8 = AtomicU8::new(0);
+
+/// Remember the latest known preference process-wide (`None` = unknown).
+pub fn publish(dark: Option<bool>) {
+    CACHED.store(dark.map_or(0, |d| if d { 1 } else { 2 }), Ordering::Relaxed);
+}
+
+/// Latest published preference, for code that has no handle on the app state.
+pub fn cached() -> Option<bool> {
+    match CACHED.load(Ordering::Relaxed) {
+        1 => Some(true),
+        2 => Some(false),
+        _ => None,
+    }
+}
+
 /// Current desktop preference; `None` when nothing says anything (treat as light).
 pub fn current() -> Option<bool> {
     resolve(query_portal(), query_gsettings, |k| std::env::var(k).ok())
@@ -155,7 +173,8 @@ pub struct Watcher {
 impl Watcher {
     pub fn start(ctx: eframe::egui::Context) -> Self {
         let (tx, rx) = mpsc::channel();
-        let spawned = Command::new("gdbus")
+        let mut command = Command::new("gdbus");
+        command
             .args([
                 "monitor",
                 "--session",
@@ -166,8 +185,20 @@ impl Watcher {
             ])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn();
+            .stderr(Stdio::null());
+        // The app may exit without running destructors (process::exit, signals): make the
+        // kernel end the monitor with its parent instead of leaving an orphan.
+        // SAFETY: only async-signal-safe libc calls between fork and exec.
+        unsafe {
+            command.pre_exec(|| {
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                if libc::getppid() == 1 {
+                    libc::_exit(0);
+                }
+                Ok(())
+            });
+        }
+        let spawned = command.spawn();
         let Ok(mut child) = spawned else {
             return Self { rx, child: None };
         };
@@ -177,6 +208,7 @@ impl Watcher {
                     if let Some(dark) = parse_portal_text(&line)
                         .filter(|_| line.contains("SettingChanged"))
                     {
+                        publish(Some(dark));
                         if tx.send(dark).is_err() {
                             break;
                         }
@@ -224,6 +256,18 @@ mod tests {
     }
 
     #[test]
+    fn monitor_child_is_killed_on_drop() {
+        let child = Command::new("sleep").arg("30").spawn().unwrap();
+        let pid = child.id();
+        drop(Watcher {
+            rx: mpsc::channel().1,
+            child: Some(child),
+        });
+        // `wait()` in Drop reaped it, so the pid no longer exists.
+        assert_ne!(unsafe { libc::kill(pid as i32, 0) }, 0);
+    }
+
+    #[test]
     fn fallback_order() {
         let none = |_: &str| None;
         assert_eq!(resolve(Some(true), || Some(false), none), Some(true));
@@ -233,6 +277,10 @@ mod tests {
         let gtk = |k: &str| (k == "GTK_THEME").then(|| "Adwaita:dark".to_string());
         assert_eq!(resolve(None, || None, gtk), Some(true));
         assert_eq!(resolve(None, || None, none), None);
+        publish(Some(true));
+        assert_eq!(cached(), Some(true));
+        publish(None);
+        assert_eq!(cached(), None);
         assert_eq!(parse_scheme_name("'prefer-light'\n"), Some(false));
         assert_eq!(parse_scheme_name("'default'"), Some(false));
     }
