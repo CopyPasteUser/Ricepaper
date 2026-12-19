@@ -115,6 +115,19 @@ pub enum Appearance {
     Dark,
 }
 
+/// An explicit Light/Dark choice wins; Automatic follows the desktop (RiceBowl) value.
+pub fn resolve_dark(
+    appearance: Appearance,
+    system: Option<bool>,
+    fallback: impl FnOnce() -> bool,
+) -> bool {
+    match appearance {
+        Appearance::Light => false,
+        Appearance::Dark => true,
+        Appearance::Auto => system.unwrap_or_else(fallback),
+    }
+}
+
 /// Desktop dark preference from the environment; `None` when it says nothing.
 pub fn env_prefers_dark(var: impl Fn(&str) -> Option<String>) -> Option<bool> {
     if let Some(scheme) = var("RICEBOWL_COLOR_SCHEME").filter(|v| !v.trim().is_empty()) {
@@ -329,6 +342,15 @@ mod tests {
             (current.font_size, current.appearance),
             (16, Appearance::Dark)
         );
+    }
+
+    #[test]
+    fn explicit_appearance_beats_system() {
+        assert!(!resolve_dark(Appearance::Light, Some(true), || true));
+        assert!(resolve_dark(Appearance::Dark, Some(false), || false));
+        assert!(resolve_dark(Appearance::Auto, Some(true), || false));
+        assert!(!resolve_dark(Appearance::Auto, Some(false), || true));
+        assert!(resolve_dark(Appearance::Auto, None, || true));
     }
 
     #[test]

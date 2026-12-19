@@ -4,5 +4,6 @@ pub mod document;
 pub mod highlight;
 pub mod i18n;
 pub mod skin;
+pub mod system_scheme;
 pub mod text;
 pub mod ui;

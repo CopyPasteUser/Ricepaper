@@ -7,6 +7,7 @@
 //! * Mac: TextEdit in plain-text mode, Mac menu naming (Ricepaper / File /
 //!   Edit / Format / View / Window / Help), optional "Wrap to Page" column.
 use crate::{
+    system_scheme,
     config::{
         self, Appearance, FONT_SIZE_MAX, FONT_SIZE_MIN, FontChoice, Language, Settings, Theme,
         ZOOM_MAX, ZOOM_MIN,
@@ -238,6 +239,9 @@ pub struct RicepaperApp {
     lang: Lang,
     skin: Theme,
     dark: bool,
+    /// Desktop preference from the RiceBowl rice (portal), `None` when unknown.
+    system_dark: Option<bool>,
+    _scheme_watcher: system_scheme::Watcher,
     docs: Vec<Document>,
     active: usize,
     next_id: u64,
@@ -307,6 +311,8 @@ impl RicepaperApp {
             lang,
             skin,
             dark: false,
+            system_dark: system_scheme::current(),
+            _scheme_watcher: system_scheme::Watcher::start(ctx.clone()),
             docs: vec![Document::new(0)],
             active: 0,
             next_id: 1,
@@ -364,12 +370,9 @@ impl RicepaperApp {
     }
 
     fn wants_dark(&self, ctx: &egui::Context) -> bool {
-        match self.settings.appearance {
-            Appearance::Light => false,
-            Appearance::Dark => true,
-            Appearance::Auto => config::env_prefers_dark(|k| std::env::var(k).ok())
-                .unwrap_or_else(|| ctx.system_theme() == Some(egui::Theme::Dark)),
-        }
+        config::resolve_dark(self.settings.appearance, self.system_dark, || {
+            ctx.system_theme() == Some(egui::Theme::Dark)
+        })
     }
 
     fn refresh_visuals(&mut self, ctx: &egui::Context) {
@@ -2585,6 +2588,9 @@ impl eframe::App for RicepaperApp {
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.continue_quit();
+        }
+        if let Some(dark) = self._scheme_watcher.take_change() {
+            self.system_dark = Some(dark);
         }
         if self.settings.appearance == Appearance::Auto && self.wants_dark(ctx) != self.dark {
             self.refresh_visuals(ctx);
