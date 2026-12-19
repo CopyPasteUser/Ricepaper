@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Ricepaper
+GenericName=Text Editor
+Comment=A lightweight riceable text editor
+Exec=ricepaper %F
+Icon=io.github.copypasteuser.ricepaper
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/plain;text/markdown;text/x-log;text/x-csrc;application/x-shellscript;application/json;application/xml;
+Keywords=text;editor;notepad;textedit;
+StartupNotify=true
+StartupWMClass=io.github.copypasteuser.ricepaper
