@@ -2,12 +2,14 @@
 Type=Application
 Name=Ricepaper
 GenericName=Text Editor
+GenericName[de]=Texteditor
 Comment=A lightweight riceable text editor
+Comment[de]=Ein schlanker, riceable Texteditor
 Exec=ricepaper %F
-Icon=io.github.copypasteuser.ricepaper
+Icon=ricepaper
 Terminal=false
 Categories=Utility;TextEditor;
-MimeType=text/plain;text/markdown;text/x-log;text/x-csrc;application/x-shellscript;application/json;application/xml;
+MimeType=text/plain;text/markdown;text/x-log;text/x-csrc;text/x-python;text/x-rust;text/x-toml;application/x-shellscript;application/json;application/xml;
 Keywords=text;editor;notepad;textedit;
 StartupNotify=true
-StartupWMClass=io.github.copypasteuser.ricepaper
+StartupWMClass=ricepaper

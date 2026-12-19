@@ -103,30 +103,78 @@ pub enum FontChoice {
     Proportional,
 }
 
+/// Light or dark editor. `Auto` follows the desktop (RiceBowl's
+/// `RICEBOWL_COLOR_SCHEME=prefer-dark`, `GTK_THEME=...:dark`, then the
+/// toolkit's system theme).
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Appearance {
+    #[default]
+    Auto,
+    Light,
+    Dark,
+}
+
+/// Desktop dark preference from the environment; `None` when it says nothing.
+pub fn env_prefers_dark(var: impl Fn(&str) -> Option<String>) -> Option<bool> {
+    if let Some(scheme) = var("RICEBOWL_COLOR_SCHEME").filter(|v| !v.trim().is_empty()) {
+        let scheme = scheme.trim().to_ascii_lowercase();
+        return Some(scheme == "prefer-dark" || scheme == "dark");
+    }
+    var("GTK_THEME")
+        .filter(|v| !v.is_empty())
+        .map(|v| {
+            v.to_ascii_lowercase().ends_with(":dark") || v.to_ascii_lowercase().ends_with("-dark")
+        })
+        .filter(|dark| *dark)
+}
+
+/// Current settings layout. 0.1.0 files have no `config_version` (= 1).
+pub const CONFIG_VERSION: u32 = 2;
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct Settings {
+    pub config_version: u32,
     pub theme: Theme,
     pub language: Language,
+    pub appearance: Appearance,
     pub word_wrap: bool,
     pub font: FontChoice,
+    /// Editor font size in points before zoom (8..=48).
+    pub font_size: u32,
     /// Editor zoom in percent (50..=400).
     pub zoom: u32,
+    pub status_bar: bool,
+    /// Light syntax highlighting for known formats (never for plain text).
+    pub highlight: bool,
+    /// Mac skin: TextEdit's "Wrap to Page" centred page column.
+    pub wrap_to_page: bool,
     pub recent: Vec<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            config_version: CONFIG_VERSION,
             theme: Theme::System,
             language: Language::Auto,
+            appearance: Appearance::Auto,
             word_wrap: true,
             font: FontChoice::Monospace,
+            font_size: FONT_SIZE_DEFAULT,
             zoom: 100,
+            status_bar: true,
+            highlight: true,
+            wrap_to_page: false,
             recent: Vec::new(),
         }
     }
 }
+
+pub const FONT_SIZE_MIN: u32 = 8;
+pub const FONT_SIZE_MAX: u32 = 48;
+pub const FONT_SIZE_DEFAULT: u32 = 11;
 
 pub const ZOOM_MIN: u32 = 50;
 pub const ZOOM_MAX: u32 = 400;
@@ -142,13 +190,30 @@ impl Settings {
         };
         fs::read_to_string(path)
             .ok()
-            .and_then(|text| toml::from_str::<Self>(&text).ok())
-            .map(Self::sanitized)
+            .and_then(|text| Self::parse(&text))
             .unwrap_or_default()
+    }
+
+    /// Parse and migrate a settings file; `None` when it is not valid TOML.
+    pub fn parse(text: &str) -> Option<Self> {
+        let table: toml::Table = toml::from_str(text).ok()?;
+        let version = table
+            .get("config_version")
+            .and_then(toml::Value::as_integer)
+            .unwrap_or(1);
+        let mut settings: Self = table.try_into().ok()?;
+        if version < 2 {
+            // 0.1.0 had no font size; its fixed 14 px editor font equals
+            // 11 pt in 0.2, the new default, so only the version moves.
+            settings.font_size = FONT_SIZE_DEFAULT;
+        }
+        settings.config_version = CONFIG_VERSION;
+        Some(settings.sanitized())
     }
 
     fn sanitized(mut self) -> Self {
         self.zoom = clamp_zoom(self.zoom as i64);
+        self.font_size = self.font_size.clamp(FONT_SIZE_MIN, FONT_SIZE_MAX);
         self.recent.truncate(crate::text::MAX_RECENT);
         self
     }
@@ -236,8 +301,62 @@ mod tests {
         };
         let text = toml::to_string_pretty(&settings).unwrap();
         assert_eq!(toml::from_str::<Settings>(&text).unwrap(), settings);
-        let partial: Settings = toml::from_str("zoom = 9999\n").unwrap();
-        assert_eq!(partial.sanitized().zoom, ZOOM_MAX);
+        let partial = Settings::parse("config_version = 2\nzoom = 9999\nfont_size = 2\n").unwrap();
+        assert_eq!(partial.zoom, ZOOM_MAX);
+        assert_eq!(partial.font_size, FONT_SIZE_MIN);
         assert_eq!(clamp_zoom(1), ZOOM_MIN);
+        assert_eq!(Settings::parse("this is = = not toml"), None);
+    }
+
+    #[test]
+    fn version_one_config_migrates() {
+        let old = "theme = \"luna\"\nlanguage = \"german\"\nword_wrap = false\nfont = \"proportional\"\nzoom = 120\nrecent = [\"/tmp/a.txt\"]\n";
+        let migrated = Settings::parse(old).unwrap();
+        assert_eq!(migrated.config_version, CONFIG_VERSION);
+        assert_eq!(migrated.theme, Theme::Luna);
+        assert_eq!(migrated.language, Language::German);
+        assert!(!migrated.word_wrap);
+        assert_eq!(migrated.font, FontChoice::Proportional);
+        assert_eq!(migrated.zoom, 120);
+        assert_eq!(migrated.recent, vec!["/tmp/a.txt".to_owned()]);
+        assert_eq!(migrated.font_size, FONT_SIZE_DEFAULT);
+        assert_eq!(migrated.appearance, Appearance::Auto);
+        assert!(migrated.highlight && migrated.status_bar && !migrated.wrap_to_page);
+        // A current file keeps its values.
+        let current =
+            Settings::parse("config_version = 2\nfont_size = 16\nappearance = \"dark\"\n").unwrap();
+        assert_eq!(
+            (current.font_size, current.appearance),
+            (16, Appearance::Dark)
+        );
+    }
+
+    #[test]
+    fn dark_preference_from_environment() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |k: &str| {
+                pairs
+                    .iter()
+                    .find(|(key, _)| *key == k)
+                    .map(|(_, v)| (*v).to_owned())
+            }
+        };
+        assert_eq!(env_prefers_dark(env(&[])), None);
+        assert_eq!(
+            env_prefers_dark(env(&[("RICEBOWL_COLOR_SCHEME", "prefer-dark")])),
+            Some(true)
+        );
+        assert_eq!(
+            env_prefers_dark(env(&[
+                ("RICEBOWL_COLOR_SCHEME", "default"),
+                ("GTK_THEME", "Adwaita:dark")
+            ])),
+            Some(false)
+        );
+        assert_eq!(
+            env_prefers_dark(env(&[("GTK_THEME", "Adwaita:dark")])),
+            Some(true)
+        );
+        assert_eq!(env_prefers_dark(env(&[("GTK_THEME", "Adwaita")])), None);
     }
 }

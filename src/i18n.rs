@@ -42,6 +42,11 @@ pub fn tr(lang: Lang, key: &str) -> &str {
         .map_or(key, |(_, de)| de)
 }
 
+/// Whether a German entry exists (used by tests to catch missing strings).
+pub fn has_german(key: &str) -> bool {
+    German.iter().any(|(en, _)| *en == key)
+}
+
 #[allow(non_upper_case_globals)]
 static German: &[(&str, &str)] = &[
     ("File", "Datei"),
@@ -122,8 +127,8 @@ static German: &[(&str, &str)] = &[
     ),
     ("Error", "Fehler"),
     ("OK", "OK"),
-    ("Ln", "Z"),
-    ("Col", "Sp"),
+    ("Ln", "Zeile"),
+    ("Col", "Spalte"),
     ("characters", "Zeichen"),
     ("replacements", "Ersetzungen"),
     ("Searching wrapped around", "Suche am Anfang fortgesetzt"),
@@ -144,6 +149,81 @@ static German: &[(&str, &str)] = &[
     ("Luna", "Luna"),
     ("Mac", "Mac"),
     ("System (follow rice)", "System (folgt dem Rice)"),
+    ("Undo", "Rückgängig"),
+    ("Redo", "Wiederholen"),
+    ("Delete", "Löschen"),
+    ("Time/Date", "Uhrzeit/Datum"),
+    ("Font...", "Schriftart..."),
+    ("Status bar", "Statusleiste"),
+    ("Syntax highlighting", "Syntaxhervorhebung"),
+    ("Print...", "Drucken..."),
+    ("Print", "Drucken"),
+    ("Exit", "Beenden"),
+    ("Zoom", "Zoom"),
+    ("Appearance", "Erscheinungsbild"),
+    ("Light", "Hell"),
+    ("Dark", "Dunkel"),
+    (
+        "Automatic (follow desktop)",
+        "Automatisch (folgt dem Desktop)",
+    ),
+    (
+        "The Luna skin has no dark variant, like Windows XP.",
+        "Die Luna-Darstellung hat wie Windows XP keine dunkle Variante.",
+    ),
+    (
+        "Printing needs CUPS (the lp command), which is not installed.",
+        "Zum Drucken wird CUPS (der Befehl lp) benötigt, das nicht installiert ist.",
+    ),
+    ("Printer", "Drucker"),
+    ("Default printer", "Standarddrucker"),
+    ("Copies", "Exemplare"),
+    (
+        "No printer is set up in CUPS.",
+        "In CUPS ist kein Drucker eingerichtet.",
+    ),
+    ("Sent to the printer.", "An den Drucker gesendet."),
+    ("Printing failed", "Drucken fehlgeschlagen"),
+    (
+        "The document is sent as plain text through lp.",
+        "Das Dokument wird als reiner Text über lp gesendet.",
+    ),
+    ("Encoding", "Codierung"),
+    (
+        "Saved as UTF-8: the text contains characters that Latin-1 cannot store.",
+        "Als UTF-8 gespeichert: Der Text enthält Zeichen, die Latin-1 nicht speichern kann.",
+    ),
+    ("Note", "Hinweis"),
+    ("Size", "Größe"),
+    ("Typeface", "Schrift"),
+    ("Sample", "Beispiel"),
+    ("Bigger", "Größer"),
+    ("Smaller", "Kleiner"),
+    ("Show Fonts...", "Schriften einblenden..."),
+    ("Window", "Fenster"),
+    ("Minimize", "Im Dock ablegen"),
+    ("Open Recent", "Benutzte Dokumente"),
+    ("Find and Replace...", "Suchen und Ersetzen..."),
+    ("Wrap to Page", "An Seite umbrechen"),
+    ("Wrap to Window", "An Fenster umbrechen"),
+    ("Insert Date and Time", "Datum und Uhrzeit einfügen"),
+    ("Ricepaper Help", "Ricepaper-Hilfe"),
+    ("Quit Ricepaper", "Ricepaper beenden"),
+    ("Hide Status Bar", "Statusleiste ausblenden"),
+    ("Show Status Bar", "Statusleiste einblenden"),
+    ("Actual Size", "Originalgröße"),
+    ("Select All", "Alles auswählen"),
+    ("words", "Wörter"),
+    ("Edited", "Bearbeitet"),
+    ("Looking for printers...", "Drucker werden gesucht..."),
+    (
+        "Plain text is not highlighted. Markdown, JSON, TOML, shell, Python and Rust files are.",
+        "Reiner Text wird nicht hervorgehoben, Markdown-, JSON-, TOML-, Shell-, Python- und Rust-Dateien schon.",
+    ),
+    (
+        "The date command is not available.",
+        "Der Befehl date ist nicht verfügbar.",
+    ),
 ];
 
 #[cfg(test)]

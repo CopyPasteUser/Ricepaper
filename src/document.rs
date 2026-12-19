@@ -19,6 +19,7 @@ pub struct Document {
     pub line_ending: LineEnding,
     pub encoding: Encoding,
     dirty: bool,
+    revision: u64,
 }
 
 impl Document {
@@ -30,6 +31,7 @@ impl Document {
             line_ending: LineEnding::default(),
             encoding: Encoding::Utf8,
             dirty: false,
+            revision: 0,
         }
     }
 
@@ -39,6 +41,12 @@ impl Document {
 
     pub fn mark_edited(&mut self) {
         self.dirty = true;
+        self.revision += 1;
+    }
+
+    /// Bumped on every edit; lets the UI cache per-text results.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     pub fn mark_clean(&mut self) {
@@ -49,7 +57,7 @@ impl Document {
     pub fn set_text(&mut self, text: String) {
         if text != self.text {
             self.text = text;
-            self.dirty = true;
+            self.mark_edited();
         }
     }
 
@@ -84,6 +92,7 @@ impl Document {
             line_ending: decoded.line_ending,
             encoding: decoded.encoding,
             dirty: false,
+            revision: 0,
         }
     }
 

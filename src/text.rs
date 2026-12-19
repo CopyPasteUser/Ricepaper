@@ -69,6 +69,63 @@ impl Encoding {
             Self::Latin1 => "ANSI (Latin-1)",
         }
     }
+
+    /// Encodings offered in the Save As dialog.
+    pub const SAVE_CHOICES: [Self; 4] = [Self::Utf8, Self::Utf8Bom, Self::Utf16Le, Self::Latin1];
+
+    /// Whether `text` can be stored in this encoding without loss.
+    pub fn can_encode(self, text: &str) -> bool {
+        self != Self::Latin1 || text.chars().all(|c| (c as u32) < 256)
+    }
+}
+
+/// Local date and time, as Notepad's F5 inserts it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LocalTime {
+    pub year: i32,
+    pub month: u32,
+    pub day: u32,
+    pub hour: u32,
+    pub minute: u32,
+}
+
+impl LocalTime {
+    /// Parse `date +'%Y %m %d %H %M'` output.
+    pub fn parse(s: &str) -> Option<Self> {
+        let mut it = s.split_whitespace().map(str::parse::<i64>);
+        let mut next = || it.next()?.ok();
+        let (year, month, day, hour, minute) = (next()?, next()?, next()?, next()?, next()?);
+        let valid =
+            (1..=12).contains(&month) && (1..=31).contains(&day) && hour < 24 && minute < 60;
+        valid.then_some(Self {
+            year: year as i32,
+            month: month as u32,
+            day: day as u32,
+            hour: hour as u32,
+            minute: minute as u32,
+        })
+    }
+
+    /// German: `14:05 19.12.2026`; English (US Notepad): `2:05 PM 12/19/2026`.
+    pub fn notepad_format(self, german: bool) -> String {
+        if german {
+            format!(
+                "{:02}:{:02} {:02}.{:02}.{}",
+                self.hour, self.minute, self.day, self.month, self.year
+            )
+        } else {
+            let (h12, ampm) = match self.hour {
+                0 => (12, "AM"),
+                h @ 1..=11 => (h, "AM"),
+                12 => (12, "PM"),
+                h => (h - 12, "PM"),
+            };
+            format!(
+                "{h12}:{:02} {ampm} {}/{}/{}",
+                self.minute, self.month, self.day, self.year
+            )
+        }
+    }
 }
 
 pub struct Decoded {
@@ -345,6 +402,43 @@ mod tests {
         }
         let (out, used) = encode("€", Encoding::Latin1);
         assert_eq!((out, used), ("€".as_bytes().to_vec(), Encoding::Utf8));
+    }
+
+    #[test]
+    fn every_save_choice_round_trips() {
+        let sample = "Grüße, café\nzweite Zeile\n";
+        for encoding in Encoding::SAVE_CHOICES {
+            assert!(encoding.can_encode(sample));
+            let (bytes, used) = encode(sample, encoding);
+            assert_eq!(used, encoding);
+            let back = decode(&bytes);
+            assert_eq!(back.text, sample, "{encoding:?}");
+            assert_eq!(back.encoding, encoding, "{encoding:?}");
+        }
+        assert_eq!(
+            encode("é", Encoding::Utf16Le).0,
+            vec![0xFF, 0xFE, 0xE9, 0x00]
+        );
+        assert_eq!(encode("é", Encoding::Latin1).0, vec![0xE9]);
+        assert_eq!(
+            encode("é", Encoding::Utf8Bom).0,
+            vec![0xEF, 0xBB, 0xBF, 0xC3, 0xA9]
+        );
+        assert!(!Encoding::Latin1.can_encode("€ und 漢"));
+        assert!(Encoding::Utf16Le.can_encode("😀"));
+        let (bytes, _) = encode("😀", Encoding::Utf16Le);
+        assert_eq!(decode(&bytes).text, "😀");
+    }
+
+    #[test]
+    fn time_date_formats() {
+        let t = LocalTime::parse("2026 12 19 14 05\n").unwrap();
+        assert_eq!(t.notepad_format(true), "14:05 19.12.2026");
+        assert_eq!(t.notepad_format(false), "2:05 PM 12/19/2026");
+        let midnight = LocalTime::parse("2026 01 02 00 07").unwrap();
+        assert_eq!(midnight.notepad_format(false), "12:07 AM 1/2/2026");
+        assert_eq!(LocalTime::parse("garbage"), None);
+        assert_eq!(LocalTime::parse("2026 13 01 00 00"), None);
     }
 
     #[test]

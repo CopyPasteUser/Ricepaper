@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Ricepaper app icon. Original artwork, MIT licensed with the project. -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#f1ead6"/>
+    </linearGradient>
+    <linearGradient id="badge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4f8a5b"/>
+      <stop offset="1" stop-color="#2f5f3c"/>
+    </linearGradient>
+  </defs>
+  <path d="M60 16 H166 L212 62 V228 a12 12 0 0 1 -12 12 H60 a12 12 0 0 1 -12 -12 V28 a12 12 0 0 1 12 -12 Z"
+        fill="url(#paper)" stroke="#6f6857" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M166 16 V50 a12 12 0 0 0 12 12 H212 Z" fill="#ddd3b6" stroke="#6f6857" stroke-width="6" stroke-linejoin="round"/>
+  <g stroke="#7d8797" stroke-width="12" stroke-linecap="round">
+    <path d="M80 92 H178"/>
+    <path d="M80 124 H178"/>
+    <path d="M80 156 H150"/>
+    <path d="M80 188 H122"/>
+  </g>
+  <circle cx="186" cy="194" r="48" fill="url(#badge)" stroke="#fffdf6" stroke-width="7"/>
+  <g fill="#fffdf6">
+    <ellipse cx="166" cy="200" rx="9" ry="20" transform="rotate(-28 166 200)"/>
+    <ellipse cx="188" cy="186" rx="9" ry="20" transform="rotate(4 188 186)"/>
+    <ellipse cx="208" cy="202" rx="9" ry="20" transform="rotate(34 208 202)"/>
+  </g>
+</svg>

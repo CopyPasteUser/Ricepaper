@@ -1,4 +1,7 @@
-use ricepaper::{config::Settings, ui::RicepaperApp};
+use ricepaper::{
+    config::Settings,
+    ui::{RicepaperApp, app_icon},
+};
 use std::{env, path::PathBuf, process::ExitCode};
 
 const HELP: &str = "Ricepaper — a lightweight riceable text editor
@@ -9,7 +12,9 @@ USAGE
 
 RICEBOWL
   Export RICEBOWL_RICE=<windows10|luna|macos> to pick a skin. Without it the
-  skin follows the active RiceBowl rice. Settings: ~/.config/ricepaper/config.toml
+  skin follows the active RiceBowl rice. RICEBOWL_COLOR_SCHEME=prefer-dark turns
+  on the dark appearance while it is set to Automatic.
+  Settings: ~/.config/ricepaper/config.toml
 ";
 
 fn main() -> ExitCode {
@@ -32,12 +37,17 @@ fn main() -> ExitCode {
         }
     }
     let settings = Settings::load();
+    let mut viewport = eframe::egui::ViewportBuilder::default()
+        .with_title("Ricepaper")
+        .with_inner_size([820.0, 560.0])
+        .with_min_inner_size([420.0, 280.0])
+        // Matches ricepaper.desktop, so docks and taskbars find the icon.
+        .with_app_id("ricepaper");
+    if let Some(icon) = app_icon() {
+        viewport = viewport.with_icon(icon);
+    }
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("Ricepaper")
-            .with_inner_size([820.0, 560.0])
-            .with_min_inner_size([420.0, 280.0])
-            .with_app_id("io.github.copypasteuser.ricepaper"),
+        viewport,
         ..Default::default()
     };
     let result = eframe::run_native(

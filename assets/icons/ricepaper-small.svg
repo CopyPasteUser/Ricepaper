@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Simplified Ricepaper icon for 16 and 24 px. -->
+  <path d="M5 1.5 H15 L20 6.5 V21 a1.5 1.5 0 0 1 -1.5 1.5 H5 a1.5 1.5 0 0 1 -1.5 -1.5 V3 a1.5 1.5 0 0 1 1.5 -1.5 Z"
+        fill="#fbf6e6" stroke="#5f5949" stroke-width="1"/>
+  <path d="M15 1.5 V6.5 H20 Z" fill="#d6cba9" stroke="#5f5949" stroke-width="1" stroke-linejoin="round"/>
+  <g stroke="#6c7686" stroke-width="1.6" stroke-linecap="butt">
+    <path d="M6.5 9 H16"/>
+    <path d="M6.5 12.5 H13"/>
+  </g>
+  <circle cx="16.5" cy="17.5" r="5.5" fill="#33663f" stroke="#fbf6e6" stroke-width="1"/>
+  <g fill="#fbf6e6">
+    <ellipse cx="14.6" cy="18" rx="1.2" ry="2.4" transform="rotate(-28 14.6 18)"/>
+    <ellipse cx="16.6" cy="16.8" rx="1.2" ry="2.4"/>
+    <ellipse cx="18.5" cy="18.2" rx="1.2" ry="2.4" transform="rotate(32 18.5 18.2)"/>
+  </g>
+</svg>
