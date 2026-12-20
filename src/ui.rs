@@ -7,7 +7,6 @@
 //! * Mac: TextEdit in plain-text mode, Mac menu naming (Ricepaper / File /
 //!   Edit / Format / View / Window / Help), optional "Wrap to Page" column.
 use crate::{
-    system_scheme,
     config::{
         self, Appearance, FONT_SIZE_MAX, FONT_SIZE_MIN, FontChoice, Language, Settings, Theme,
         ZOOM_MAX, ZOOM_MIN,
@@ -16,6 +15,7 @@ use crate::{
     highlight::{self, MAX_HIGHLIGHT_BYTES, Span, Syntax},
     i18n::{Lang, tr},
     skin::{self, Palette, rgb},
+    system_scheme,
     text::{self, Encoding, LocalTime},
 };
 use eframe::egui::{
@@ -449,12 +449,50 @@ impl RicepaperApp {
         }
     }
 
+    /// Files dropped on the window open like File > Open; a hover shows a highlight.
+    fn handle_file_drop(&mut self, ctx: &egui::Context) {
+        if self.dialog.is_some() {
+            return;
+        }
+        if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
+            let p = self.palette();
+            let rect = ctx.content_rect();
+            let painter = ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                egui::Id::new("file_drop_hint"),
+            ));
+            let [r, g, b, _] = p.sel_bg.to_array();
+            painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(r, g, b, 36));
+            painter.rect_stroke(
+                rect.shrink(3.0),
+                0.0,
+                Stroke::new(2.0_f32, p.sel_bg),
+                StrokeKind::Inside,
+            );
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                self.t("Drop files here to open them"),
+                FontId::proportional(18.0),
+                p.text,
+            );
+        }
+        let dropped = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
+        for path in droppable_paths(dropped) {
+            self.open_path(path);
+            if self.dialog.is_some() {
+                // Keep the first problem visible instead of stacking dialogs.
+                break;
+            }
+        }
+    }
+
     fn adopt(&mut self, path: PathBuf, bytes: &[u8]) {
         let id = self.next_id;
         self.next_id += 1;
         let doc = Document::from_bytes(id, path.clone(), bytes);
         let current = &self.docs[self.active];
-        if current.path.is_none() && current.text.is_empty() && !current.is_dirty() {
+        if is_blank_untitled(current) {
             self.docs[self.active] = doc;
         } else {
             self.docs.push(doc);
@@ -2599,6 +2637,7 @@ impl eframe::App for RicepaperApp {
             self.handle_shortcuts(ctx);
         }
         self.take_menu_paste(ctx);
+        self.handle_file_drop(ctx);
         self.update_stats();
         GERMAN_KEYS.store(self.lang == Lang::De, Ordering::Relaxed);
         let p = self.palette();
@@ -2756,9 +2795,49 @@ pub fn zoom_bounds() -> (u32, u32) {
     (ZOOM_MIN, ZOOM_MAX)
 }
 
+/// An untitled, empty, unchanged tab: the next file opened replaces it.
+fn is_blank_untitled(doc: &Document) -> bool {
+    doc.path.is_none() && doc.text.is_empty() && !doc.is_dirty()
+}
+
+/// Dropped items that can be opened as files (directories and non-path drops are skipped).
+fn droppable_paths(files: Vec<egui::DroppedFile>) -> Vec<PathBuf> {
+    files
+        .into_iter()
+        .filter_map(|f| f.path)
+        .filter(|p| !p.is_dir())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dropped_files_open_and_directories_are_skipped() {
+        let dir = std::env::temp_dir().join(format!("ricepaper-drop-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("note.txt");
+        fs::write(&file, b"hi").unwrap();
+        let dropped = vec![
+            egui::DroppedFile {
+                path: Some(dir.clone()),
+                ..Default::default()
+            },
+            egui::DroppedFile {
+                path: Some(file.clone()),
+                ..Default::default()
+            },
+            egui::DroppedFile::default(),
+        ];
+        assert_eq!(droppable_paths(dropped), vec![file.clone()]);
+        let bytes = Document::read_bytes(&file).unwrap();
+        let doc = Document::from_bytes(1, file.clone(), &bytes);
+        assert_eq!(doc.text, "hi");
+        assert!(!is_blank_untitled(&doc));
+        assert!(is_blank_untitled(&Document::new(2)));
+        let _ = fs::remove_dir_all(dir);
+    }
 
     /// Every literal passed to `tr(..)` in this file has a German entry.
     #[test]

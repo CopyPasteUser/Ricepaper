@@ -125,6 +125,10 @@ static German: &[(&str, &str)] = &[
         "is larger than 50 MB and was not opened.",
         "ist größer als 50 MB und wurde nicht geöffnet.",
     ),
+    (
+        "Drop files here to open them",
+        "Dateien hier ablegen zum Öffnen",
+    ),
     ("Error", "Fehler"),
     ("OK", "OK"),
     ("Ln", "Zeile"),

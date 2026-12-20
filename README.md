@@ -42,6 +42,7 @@ Every picture is an unedited capture of the running app.
   store is saved as UTF-8 with a notice instead of losing characters. LF/CRLF are kept.
 - **Printing** through CUPS `lp` (printer and copies, sent as plain text). Without `lp` the
   menu entry is disabled and says why.
+- Drag files onto the window to open them (each in a tab; they replace a blank untitled tab).
 - Files over 50 MB are refused; files that look binary ask for confirmation first.
 - English and German UI (follows `LANG`, or choose under View > Language); German shortcut
   labels use Strg/Umschalt/Entf.
