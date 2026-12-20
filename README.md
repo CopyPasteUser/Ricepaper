@@ -1,8 +1,27 @@
+<div align="center">
+
+<img src="assets/icons/ricepaper-128.png" alt="Ricepaper application icon" width="88">
+
 # Ricepaper
 
-A small, lightweight text editor for the [RiceBowl](https://github.com/CopyPasteUser/Ricebowl)
-desktop, in the same family as Taskotto and Ricefield. Written in Rust with egui/eframe.
-Its look follows the active rice.
+**A small Rust text editor with three desktop personalities.**
+
+A lightweight Linux text editor (Rust + egui) that looks like Notepad, XP Notepad or
+TextEdit, and follows the rice of [RiceBowl](https://github.com/CopyPasteUser/Ricebowl).
+Part of the Riceware suite, next to [RiceField](https://github.com/CopyPasteUser/Ricefield)
+and [Taskotto](https://github.com/CopyPasteUser/Taskotto).
+
+[Features](#features) - [Skins](#skins) - [Install](#install) - [Configuration](#configuration)
+
+**Linux** - **X11 and Wayland** - **MIT licensed**
+
+</div>
+
+| Windows 10 | XP Luna | macOS |
+| :---: | :---: | :---: |
+| [![Windows 10 skin](docs/screenshots/windows10.png)](docs/screenshots/windows10.png) | [![XP Luna skin](docs/screenshots/luna.png)](docs/screenshots/luna.png) | [![macOS skin](docs/screenshots/macos.png)](docs/screenshots/macos.png) |
+
+Every picture is an unedited capture of the running app.
 
 ## Features
 
@@ -26,7 +45,7 @@ Its look follows the active rice.
 - Files over 50 MB are refused; files that look binary ask for confirmation first.
 - English and German UI (follows `LANG`, or choose under View > Language); German shortcut
   labels use Strg/Umschalt/Entf.
-- Own app icon (`assets/icons/`, SVG plus 16-256 px PNGs), also used as the window icon;
+- Own app icon (`assets/icons/`, SVG plus 16-256 px PNGs), in the blue Riceware style, also the window icon;
   the Wayland app id is `ricepaper`, matching `ricepaper.desktop`.
 
 Shortcuts: Ctrl+N/O/S/Shift+S/P/W/Q, Ctrl+Z/Y, Ctrl+F/H/G, F3 / Shift+F3, F5, Ctrl +/-/0,
@@ -61,18 +80,29 @@ colours, not by the imitated system, and there is no native (portal) file dialog
 sends plain text to `lp`; there is no page setup or print preview. Highlighting is a simple
 scanner, not a parser, so unusual syntax can be coloured wrongly.
 
-## Build and install
+## Install
 
+Needs a current [Rust toolchain](https://rustup.rs/) and an X11 or Wayland session.
+
+```bash
+git clone https://github.com/CopyPasteUser/Ricepaper.git
+cd Ricepaper
+./install.sh     # cargo install to ~/.cargo/bin, desktop entry and icons in ~/.local/share
+ricepaper [file...]
 ```
-./install.sh        # cargo install to ~/.cargo/bin, desktop entry and icons in ~/.local/share
-cargo test
-```
+
+Develop with `cargo test` and `cargo clippy --all-targets -- -D warnings`.
+
+## Configuration
 
 Settings live in `~/.config/ricepaper/config.toml` (0.1.0 files are migrated automatically).
+Environment: `RICEBOWL_RICE=<windows10|luna|macos>` picks a skin,
+`RICEBOWL_COLOR_SCHEME=prefer-dark` requests dark mode.
 
 ## Not done yet
 
 No page setup or print preview, no native (portal) file dialog, no per-document undo history
 beyond what the text widget keeps, and no rich text.
 
+Ricepaper is independent of Microsoft and Apple. All bundled graphics are original.
 MIT licensed.
