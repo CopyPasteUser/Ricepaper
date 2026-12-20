@@ -35,6 +35,10 @@ pub struct Palette {
     pub radius: u8,
 }
 
+/// Phantom (Noir-Comic) accent and hover accent.
+pub const PHANTOM_ACCENT: u32 = 0xD90416;
+pub const PHANTOM_HOVER: u32 = 0xFF1F33;
+
 pub fn rgb(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
@@ -68,6 +72,50 @@ pub fn palette(skin: Theme, dark: bool) -> Palette {
             tab_active: rgb(0xFCFCFE),
             error: rgb(0xB00020),
             radius: 3,
+        },
+        (Theme::Phantom, true) => Palette {
+            dark: true,
+            chrome: rgb(0x0A0A0C),
+            menu_bar: rgb(0x141418),
+            edit_bg: rgb(0x0A0A0C),
+            text: Color32::WHITE,
+            subtle: rgb(0xB8B8C0),
+            border: Color32::WHITE,
+            sel_bg: rgb(PHANTOM_ACCENT),
+            sel_fg: Color32::WHITE,
+            hover: rgb(PHANTOM_HOVER),
+            hover_border: Color32::WHITE,
+            menu_bg: rgb(0x141418),
+            menu_hl: rgb(PHANTOM_ACCENT),
+            menu_hl_text: Color32::WHITE,
+            status_bg: rgb(0x141418),
+            page_bg: rgb(0x0A0A0C),
+            tab_bar: rgb(0x141418),
+            tab_active: rgb(PHANTOM_ACCENT),
+            error: rgb(PHANTOM_HOVER),
+            radius: 0,
+        },
+        (Theme::Phantom, false) => Palette {
+            dark: false,
+            chrome: rgb(0xF5F5F5),
+            menu_bar: Color32::WHITE,
+            edit_bg: Color32::WHITE,
+            text: rgb(0x0A0A0C),
+            subtle: rgb(0x4A4A52),
+            border: rgb(0x0A0A0C),
+            sel_bg: rgb(PHANTOM_ACCENT),
+            sel_fg: Color32::WHITE,
+            hover: rgb(PHANTOM_HOVER),
+            hover_border: rgb(0x0A0A0C),
+            menu_bg: Color32::WHITE,
+            menu_hl: rgb(PHANTOM_ACCENT),
+            menu_hl_text: Color32::WHITE,
+            status_bg: Color32::WHITE,
+            page_bg: rgb(0xF5F5F5),
+            tab_bar: rgb(0xF5F5F5),
+            tab_active: rgb(PHANTOM_ACCENT),
+            error: rgb(PHANTOM_ACCENT),
+            radius: 0,
         },
         (Theme::Macos, false) => Palette {
             dark: false,
@@ -157,6 +205,15 @@ pub fn palette(skin: Theme, dark: bool) -> Palette {
             error: rgb(0xB00020),
             radius: 0,
         },
+    }
+}
+
+/// Section headings are bold uppercase in Phantom; other skins keep the text.
+pub fn heading_text(skin: Theme, text: &str) -> String {
+    if skin == Theme::Phantom {
+        text.to_uppercase()
+    } else {
+        text.to_owned()
     }
 }
 
@@ -289,7 +346,8 @@ pub fn apply_visuals(ctx: &egui::Context, skin: Theme, dark: bool) {
     visuals.window_corner_radius =
         CornerRadius::same(if skin == Theme::Macos { 10 } else { p.radius });
     visuals.menu_corner_radius = radius;
-    visuals.window_stroke = Stroke::new(1.0_f32, p.border);
+    let phantom = skin == Theme::Phantom;
+    visuals.window_stroke = Stroke::new(if phantom { 2.0 } else { 1.0_f32 }, p.border);
     visuals.hyperlink_color = p.sel_bg;
     visuals.window_shadow = Shadow {
         offset: [0, 4],
@@ -303,6 +361,17 @@ pub fn apply_visuals(ctx: &egui::Context, skin: Theme, dark: bool) {
         spread: 0,
         color: Color32::from_black_alpha(if p.dark { 110 } else { 45 }),
     };
+    if phantom {
+        // Hard comic offset shadow instead of a soft blur.
+        let hard = Shadow {
+            offset: [3, 3],
+            blur: 0,
+            spread: 0,
+            color: Color32::from_black_alpha(if p.dark { 200 } else { 90 }),
+        };
+        visuals.window_shadow = hard;
+        visuals.popup_shadow = hard;
+    }
     for w in [
         &mut visuals.widgets.noninteractive,
         &mut visuals.widgets.inactive,
@@ -321,6 +390,28 @@ pub fn apply_visuals(ctx: &egui::Context, skin: Theme, dark: bool) {
         w.bg_stroke = Stroke::new(1.0_f32, rgb(stroke));
     };
     match (skin, p.dark) {
+        (Theme::Phantom, _) => {
+            // Flat cards with hard contours; active and hovered widgets are
+            // filled with the accent and carry white text.
+            let card = if p.dark { 0x141418 } else { 0xFFFFFF };
+            let line = if p.dark { 0xFFFFFF } else { 0x0A0A0C };
+            set(&mut wv.inactive, card, line);
+            set(&mut wv.hovered, PHANTOM_HOVER, line);
+            set(&mut wv.active, PHANTOM_ACCENT, line);
+            set(&mut wv.open, PHANTOM_ACCENT, line);
+            for w in [
+                &mut wv.inactive,
+                &mut wv.hovered,
+                &mut wv.active,
+                &mut wv.open,
+            ] {
+                w.bg_stroke.width = 1.5;
+            }
+            for w in [&mut wv.hovered, &mut wv.active, &mut wv.open] {
+                w.fg_stroke.color = Color32::WHITE;
+            }
+            wv.noninteractive.bg_stroke.width = 1.5;
+        }
         (Theme::Luna, _) => {
             // XP push buttons: light face, dark blue border, orange hover ring.
             set(&mut wv.inactive, 0xF4F3EE, 0x003C74);
@@ -386,6 +477,7 @@ pub fn menu_bar_style(skin: Theme, dark: bool) -> StyleModifier {
         let w = &mut style.visuals.widgets;
         let (hl, hl_text, stroke) = match skin {
             Theme::Windows10 => (p.hover, p.text, Stroke::new(1.0_f32, p.hover_border)),
+            Theme::Phantom => (p.menu_hl, p.menu_hl_text, Stroke::new(1.0_f32, p.border)),
             _ => (p.menu_hl, p.menu_hl_text, Stroke::NONE),
         };
         for v in [&mut w.hovered, &mut w.open, &mut w.active] {
@@ -405,7 +497,8 @@ pub fn menu_popup_style(skin: Theme, dark: bool) -> StyleModifier {
     StyleModifier::from(move |style: &mut Style| {
         egui::containers::menu::menu_style(style);
         style.visuals.window_fill = p.menu_bg;
-        style.visuals.window_stroke = Stroke::new(1.0_f32, p.border);
+        style.visuals.window_stroke =
+            Stroke::new(if skin == Theme::Phantom { 2.0 } else { 1.0_f32 }, p.border);
         style.visuals.menu_corner_radius =
             CornerRadius::same(if skin == Theme::Macos { 7 } else { 0 });
         style.spacing.menu_margin = match skin {
@@ -423,7 +516,11 @@ pub fn menu_popup_style(skin: Theme, dark: bool) -> StyleModifier {
         for v in [&mut w.hovered, &mut w.open, &mut w.active] {
             v.weak_bg_fill = p.menu_hl;
             v.bg_fill = p.menu_hl;
-            v.bg_stroke = Stroke::NONE;
+            v.bg_stroke = if skin == Theme::Phantom {
+                Stroke::new(1.0_f32, p.border)
+            } else {
+                Stroke::NONE
+            };
             v.fg_stroke.color = p.menu_hl_text;
             v.corner_radius = CornerRadius::same(if skin == Theme::Macos { 4 } else { 0 });
         }
@@ -453,5 +550,59 @@ mod tests {
         assert_ne!(ten.menu_bar, luna.menu_bar);
         assert_ne!(ten.radius, mac.radius);
         assert_ne!(luna.menu_hl, ten.menu_hl);
+    }
+
+    #[test]
+    fn phantom_palettes_follow_the_spec() {
+        let dark = palette(Theme::Phantom, true);
+        assert!(dark.dark);
+        assert_eq!(dark.chrome, rgb(0x0A0A0C));
+        assert_eq!(dark.menu_bg, rgb(0x141418));
+        assert_eq!(dark.border, Color32::WHITE);
+        assert_eq!(dark.text, Color32::WHITE);
+        assert_eq!(dark.subtle, rgb(0xB8B8C0));
+        let light = palette(Theme::Phantom, false);
+        assert!(!light.dark);
+        assert_eq!(light.chrome, rgb(0xF5F5F5));
+        assert_eq!(light.edit_bg, Color32::WHITE);
+        assert_eq!(light.border, rgb(0x0A0A0C));
+        assert_eq!(light.text, rgb(0x0A0A0C));
+        assert_eq!(light.subtle, rgb(0x4A4A52));
+        for p in [dark, light] {
+            assert_eq!(p.sel_bg, rgb(0xD90416));
+            assert_eq!(p.tab_active, rgb(0xD90416));
+            assert_eq!(p.menu_hl, rgb(0xD90416));
+            assert_eq!(p.hover, rgb(0xFF1F33));
+            assert_eq!(p.sel_fg, Color32::WHITE);
+            assert_eq!(p.radius, 0);
+        }
+    }
+
+    #[test]
+    fn phantom_visuals_are_square_with_accent_selection() {
+        for dark in [true, false] {
+            let ctx = egui::Context::default();
+            apply_visuals(&ctx, Theme::Phantom, dark);
+            let v = ctx.style().visuals.clone();
+            assert_eq!(v.window_corner_radius, CornerRadius::ZERO);
+            assert_eq!(v.menu_corner_radius, CornerRadius::ZERO);
+            for w in [
+                v.widgets.noninteractive,
+                v.widgets.inactive,
+                v.widgets.hovered,
+                v.widgets.active,
+                v.widgets.open,
+            ] {
+                assert_eq!(w.corner_radius, CornerRadius::ZERO);
+            }
+            assert_eq!(v.selection.bg_fill, rgb(0xD90416));
+            assert_eq!(v.widgets.active.bg_fill, rgb(0xD90416));
+            assert_eq!(v.widgets.active.fg_stroke.color, Color32::WHITE);
+            assert_eq!(
+                v.panel_fill,
+                if dark { rgb(0x0A0A0C) } else { rgb(0xF5F5F5) }
+            );
+            assert_eq!(v.dark_mode, dark);
+        }
     }
 }

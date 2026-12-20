@@ -46,7 +46,7 @@ Develop: `cargo test` and `cargo clippy --all-targets -- -D warnings`.
 
 ## Configuration
 
-`~/.config/ricepaper/config.toml` (0.1.0 configs auto-migrate). Env: `RICEBOWL_RICE=<windows10|luna|macos>`, `RICEBOWL_COLOR_SCHEME=prefer-dark`.
+`~/.config/ricepaper/config.toml` (0.1.0 configs auto-migrate). Env: `RICEBOWL_RICE=<windows10|luna|macos|phantom>`, `RICEBOWL_COLOR_SCHEME=prefer-dark`.
 
 ## What is approximate
 

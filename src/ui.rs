@@ -242,6 +242,8 @@ pub struct RicepaperApp {
     /// Desktop preference from the RiceBowl rice (portal), `None` when unknown.
     system_dark: Option<bool>,
     _scheme_watcher: system_scheme::Watcher,
+    /// Last seen window focus, to re-detect the live rice on regaining it.
+    was_focused: bool,
     docs: Vec<Document>,
     active: usize,
     next_id: u64,
@@ -313,6 +315,7 @@ impl RicepaperApp {
             dark: false,
             system_dark: system_scheme::current(),
             _scheme_watcher: system_scheme::Watcher::start(ctx.clone()),
+            was_focused: true,
             docs: vec![Document::new(0)],
             active: 0,
             next_id: 1,
@@ -378,6 +381,22 @@ impl RicepaperApp {
     fn refresh_visuals(&mut self, ctx: &egui::Context) {
         self.dark = self.wants_dark(ctx);
         skin::apply_visuals(ctx, self.skin, self.dark);
+    }
+
+    /// Re-resolve the `System` skin from the live rice. Only a real change
+    /// reloads fonts and visuals; explicit skins are left alone. No timer:
+    /// called at focus gain and when the colour scheme changes.
+    fn refresh_live_skin(&mut self, ctx: &egui::Context) {
+        if self.settings.theme != Theme::System {
+            return;
+        }
+        let skin = self.settings.theme.resolve(config::detect_rice());
+        if skin != self.skin {
+            self.skin = skin;
+            skin::load_fonts(ctx, skin);
+            self.refresh_visuals(ctx);
+            ctx.request_repaint();
+        }
     }
 
     fn save_settings(&self) {
@@ -1542,6 +1561,22 @@ impl RicepaperApp {
                         );
                     }
                 }
+                Theme::Phantom => {
+                    let fill = if active {
+                        p.tab_active
+                    } else if hovered {
+                        p.hover
+                    } else {
+                        p.tab_bar
+                    };
+                    painter.rect(
+                        rect,
+                        CornerRadius::ZERO,
+                        fill,
+                        Stroke::new(1.5_f32, p.border),
+                        StrokeKind::Inside,
+                    );
+                }
                 _ => {
                     let fill = if active {
                         p.tab_active
@@ -1575,7 +1610,15 @@ impl RicepaperApp {
                     Pos2::new(close_rect.left() - 2.0, rect.bottom()),
                 )
             };
-            let color = if active || hovered { p.text } else { p.subtle };
+            // Phantom fills active and hovered tabs with the accent: white text.
+            let on_accent = skin == Theme::Phantom && (active || hovered);
+            let color = if on_accent {
+                Color32::WHITE
+            } else if active || hovered {
+                p.text
+            } else {
+                p.subtle
+            };
             let clip = painter.with_clip_rect(text_rect);
             if skin == Theme::Macos {
                 clip.text(
@@ -1602,7 +1645,11 @@ impl RicepaperApp {
                     painter.rect_filled(
                         close_rect,
                         CornerRadius::same(if skin == Theme::Macos { 3 } else { 2 }),
-                        p.border,
+                        if skin == Theme::Phantom {
+                            Color32::BLACK
+                        } else {
+                            p.border
+                        },
                     );
                 }
                 painter.text(
@@ -1610,7 +1657,7 @@ impl RicepaperApp {
                     Align2::CENTER_CENTER,
                     "\u{00D7}",
                     FontId::proportional(14.0),
-                    p.text,
+                    if on_accent { Color32::WHITE } else { p.text },
                 );
             } else if doc.is_dirty() && skin == Theme::Macos {
                 painter.circle_filled(close_rect.center(), 3.5, p.subtle);
@@ -1632,14 +1679,24 @@ impl RicepaperApp {
         );
         let plus_resp = ui.interact(plus, ui.id().with("tab-new"), Sense::click());
         if plus_resp.hovered() {
-            painter.rect_filled(plus, CornerRadius::same(p.radius.min(4)), p.border);
+            let fill = if skin == Theme::Phantom {
+                p.menu_hl
+            } else {
+                p.border
+            };
+            painter.rect_filled(plus, CornerRadius::same(p.radius.min(4)), fill);
         }
+        let plus_color = if skin == Theme::Phantom && plus_resp.hovered() {
+            Color32::WHITE
+        } else {
+            p.text
+        };
         painter.text(
             plus.center(),
             Align2::CENTER_CENTER,
             "+",
             FontId::proportional(16.0),
-            p.text,
+            plus_color,
         );
         if plus_resp.on_hover_text(tr(self.lang, "New")).clicked() {
             self.actions.push(Action::New);
@@ -2472,7 +2529,10 @@ impl RicepaperApp {
                             ui.add(egui::Image::new(icon).fit_to_exact_size(Vec2::splat(56.0)));
                         }
                         ui.vertical(|ui| {
-                            ui.heading(format!("Ricepaper {}", env!("CARGO_PKG_VERSION")));
+                            ui.heading(skin::heading_text(
+                                self.skin,
+                                &format!("Ricepaper {}", env!("CARGO_PKG_VERSION")),
+                            ));
                             ui.label(tr(l, "A small riceable text editor for RiceBowl."));
                             ui.label(RichText::new("MIT License").color(p.subtle));
                         });
@@ -2562,6 +2622,8 @@ fn gutter<'a>(checked: Option<bool>) -> egui::Atom<'a> {
 
 /// German keyboards label Ctrl as "Strg"; set once per frame from the UI language.
 static GERMAN_KEYS: AtomicBool = AtomicBool::new(false);
+/// Set each frame so dialog titles can be drawn uppercase in the Phantom skin.
+static UPPERCASE_TITLES: AtomicBool = AtomicBool::new(false);
 
 /// Shortcut label in the UI language ("Ctrl+S" or "Strg+S").
 pub fn shortcut_label(shortcut: &str, german: bool) -> String {
@@ -2603,7 +2665,12 @@ fn item(
 }
 
 fn modal(ctx: &egui::Context, title: &str, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Window::new(title)
+    let title = if UPPERCASE_TITLES.load(Ordering::Relaxed) {
+        title.to_uppercase()
+    } else {
+        title.to_owned()
+    };
+    egui::Window::new(RichText::new(title).strong())
         .collapsible(false)
         .resizable(false)
         .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
@@ -2627,8 +2694,14 @@ impl eframe::App for RicepaperApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.continue_quit();
         }
+        let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+        let regained = focused && !self.was_focused;
+        self.was_focused = focused;
         if let Some(dark) = self._scheme_watcher.take_change() {
             self.system_dark = Some(dark);
+            self.refresh_live_skin(ctx);
+        } else if regained {
+            self.refresh_live_skin(ctx);
         }
         if self.settings.appearance == Appearance::Auto && self.wants_dark(ctx) != self.dark {
             self.refresh_visuals(ctx);
@@ -2640,6 +2713,7 @@ impl eframe::App for RicepaperApp {
         self.handle_file_drop(ctx);
         self.update_stats();
         GERMAN_KEYS.store(self.lang == Lang::De, Ordering::Relaxed);
+        UPPERCASE_TITLES.store(self.skin == Theme::Phantom, Ordering::Relaxed);
         let p = self.palette();
         let skin = self.skin;
         let panel =
@@ -2665,6 +2739,7 @@ impl eframe::App for RicepaperApp {
                 let line = match skin {
                     Theme::Macos => p.border,
                     Theme::Luna => rgb(0xD6D2C2),
+                    Theme::Phantom => p.border,
                     _ => p.edit_bg,
                 };
                 ui.painter().hline(
