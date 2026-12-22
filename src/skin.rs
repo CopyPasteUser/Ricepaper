@@ -233,6 +233,20 @@ pub fn syntax_style(kind: Kind, dark: bool) -> (Color32, bool) {
     }
 }
 
+/// Phantom keeps highlighting to crimson, the text colour and greys.
+pub fn phantom_syntax_style(kind: Kind, dark: bool) -> (Color32, bool) {
+    let c = |light: u32, dark_hex: u32| rgb(if dark { dark_hex } else { light });
+    let red = c(PHANTOM_ACCENT, PHANTOM_HOVER);
+    let grey = c(0x5E5E68, 0xB0B0BA);
+    match kind {
+        Kind::Comment => (c(0x84848E, 0x74747E), true),
+        Kind::String | Kind::Code => (grey, false),
+        Kind::Keyword | Kind::Heading | Kind::Key => (red, false),
+        Kind::Number | Kind::Link => (red, true),
+        Kind::Emphasis => (c(0x0A0A0C, 0xFFFFFF), true),
+    }
+}
+
 /// UI text size per skin: Segoe UI 9 pt, Tahoma 8 pt, the Mac system font.
 pub fn ui_text_size(skin: Theme) -> f32 {
     match skin {
@@ -286,6 +300,9 @@ pub fn load_fonts(ctx: &egui::Context, skin: Theme) {
         if let Some(family) = fonts.families.get_mut(&FontFamily::Monospace) {
             family.insert(0, "skin-mono".into());
         }
+    }
+    if skin == Theme::Phantom {
+        crate::phantom::add_font(&mut fonts);
     }
     ctx.set_fonts(fonts);
 }
@@ -369,8 +386,16 @@ pub fn apply_visuals(ctx: &egui::Context, skin: Theme, dark: bool) {
             spread: 0,
             color: Color32::from_black_alpha(if p.dark { 200 } else { 90 }),
         };
-        visuals.window_shadow = hard;
+        visuals.window_shadow = Shadow {
+            offset: [6, 6],
+            color: p.sel_bg,
+            ..hard
+        };
         visuals.popup_shadow = hard;
+        // No blue caret and no orange warnings in this skin.
+        visuals.text_cursor.stroke.color = p.sel_bg;
+        visuals.warn_fg_color = p.sel_bg;
+        visuals.error_fg_color = p.sel_bg;
     }
     for w in [
         &mut visuals.widgets.noninteractive,
@@ -477,7 +502,6 @@ pub fn menu_bar_style(skin: Theme, dark: bool) -> StyleModifier {
         let w = &mut style.visuals.widgets;
         let (hl, hl_text, stroke) = match skin {
             Theme::Windows10 => (p.hover, p.text, Stroke::new(1.0_f32, p.hover_border)),
-            Theme::Phantom => (p.menu_hl, p.menu_hl_text, Stroke::new(1.0_f32, p.border)),
             _ => (p.menu_hl, p.menu_hl_text, Stroke::NONE),
         };
         for v in [&mut w.hovered, &mut w.open, &mut w.active] {
@@ -575,6 +599,27 @@ mod tests {
             assert_eq!(p.hover, rgb(0xFF1F33));
             assert_eq!(p.sel_fg, Color32::WHITE);
             assert_eq!(p.radius, 0);
+        }
+    }
+
+    #[test]
+    fn phantom_syntax_stays_red_and_grey_but_distinct() {
+        for dark in [true, false] {
+            let text = palette(Theme::Phantom, dark).text;
+            let style = |kind| phantom_syntax_style(kind, dark).0;
+            let (keyword, string, comment) = (
+                style(Kind::Keyword),
+                style(Kind::String),
+                style(Kind::Comment),
+            );
+            for (a, b) in [(keyword, string), (string, comment), (string, text)] {
+                assert_ne!(a, b);
+            }
+            for c in [keyword, string, comment, style(Kind::Emphasis)] {
+                let grey = c.r().abs_diff(c.g()) <= 12 && c.g().abs_diff(c.b()) <= 12;
+                let red = c.r() > 200 && c.g() < 40;
+                assert!(grey || red, "{c:?}");
+            }
         }
     }
 

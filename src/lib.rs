@@ -3,6 +3,7 @@ pub mod config;
 pub mod document;
 pub mod highlight;
 pub mod i18n;
+pub mod phantom;
 pub mod skin;
 pub mod system_scheme;
 pub mod text;

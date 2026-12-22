@@ -1,4 +1,4 @@
-//! The egui front end: three skins with genuinely different chrome.
+//! The egui front end: four skins with genuinely different chrome.
 //!
 //! * Windows 10: Notepad layout, white page, File/Edit/Format/View/Help menu
 //!   bar and Notepad's right-aligned status cells.
@@ -6,6 +6,9 @@
 //!   and sunken status panels with a size grip.
 //! * Mac: TextEdit in plain-text mode, Mac menu naming (Ricepaper / File /
 //!   Edit / Format / View / Window / Help), optional "Wrap to Page" column.
+//! * Phantom: noir-comic surface with its own window frame (`ui/surface.rs`).
+mod surface;
+
 use crate::{
     config::{
         self, Appearance, FONT_SIZE_MAX, FONT_SIZE_MIN, FontChoice, Language, Settings, Theme,
@@ -14,6 +17,7 @@ use crate::{
     document::{Document, OpenError},
     highlight::{self, MAX_HIGHLIGHT_BYTES, Span, Syntax},
     i18n::{Lang, tr},
+    phantom,
     skin::{self, Palette, rgb},
     system_scheme,
     text::{self, Encoding, LocalTime},
@@ -233,6 +237,9 @@ struct Stats {
     chars: usize,
     words: Option<usize>,
 }
+
+/// Fills one drop-down menu.
+type MenuFn = fn(&mut RicepaperApp, &mut egui::Ui);
 
 pub struct RicepaperApp {
     settings: Settings,
@@ -1311,6 +1318,15 @@ impl RicepaperApp {
         self.push_item(ui, tr(l, "About Ricepaper"), "", Action::ShowAbout);
     }
 
+    /// Menu titles of Notepad (Windows 10, Luna) and Phantom.
+    const WINDOWS_MENUS: [(&'static str, MenuFn); 5] = [
+        ("File", Self::menu_file_windows),
+        ("Edit", Self::menu_edit_windows),
+        ("Format", Self::menu_format_windows),
+        ("View", Self::menu_view_windows),
+        ("Help", Self::menu_help_windows),
+    ];
+
     fn menu_bar_windows(&mut self, ui: &mut egui::Ui) {
         let l = self.lang;
         let config = egui::containers::menu::MenuConfig::new()
@@ -1319,11 +1335,9 @@ impl RicepaperApp {
             .style(skin::menu_bar_style(self.skin, self.dark))
             .config(config)
             .ui(ui, |ui| {
-                ui.menu_button(tr(l, "File"), |ui| self.menu_file_windows(ui));
-                ui.menu_button(tr(l, "Edit"), |ui| self.menu_edit_windows(ui));
-                ui.menu_button(tr(l, "Format"), |ui| self.menu_format_windows(ui));
-                ui.menu_button(tr(l, "View"), |ui| self.menu_view_windows(ui));
-                ui.menu_button(tr(l, "Help"), |ui| self.menu_help_windows(ui));
+                for (title, menu) in Self::WINDOWS_MENUS {
+                    ui.menu_button(tr(l, title), |ui| menu(self, ui));
+                }
             });
     }
 
@@ -1561,22 +1575,6 @@ impl RicepaperApp {
                         );
                     }
                 }
-                Theme::Phantom => {
-                    let fill = if active {
-                        p.tab_active
-                    } else if hovered {
-                        p.hover
-                    } else {
-                        p.tab_bar
-                    };
-                    painter.rect(
-                        rect,
-                        CornerRadius::ZERO,
-                        fill,
-                        Stroke::new(1.5_f32, p.border),
-                        StrokeKind::Inside,
-                    );
-                }
                 _ => {
                     let fill = if active {
                         p.tab_active
@@ -1610,15 +1608,7 @@ impl RicepaperApp {
                     Pos2::new(close_rect.left() - 2.0, rect.bottom()),
                 )
             };
-            // Phantom fills active and hovered tabs with the accent: white text.
-            let on_accent = skin == Theme::Phantom && (active || hovered);
-            let color = if on_accent {
-                Color32::WHITE
-            } else if active || hovered {
-                p.text
-            } else {
-                p.subtle
-            };
+            let color = if active || hovered { p.text } else { p.subtle };
             let clip = painter.with_clip_rect(text_rect);
             if skin == Theme::Macos {
                 clip.text(
@@ -1645,11 +1635,7 @@ impl RicepaperApp {
                     painter.rect_filled(
                         close_rect,
                         CornerRadius::same(if skin == Theme::Macos { 3 } else { 2 }),
-                        if skin == Theme::Phantom {
-                            Color32::BLACK
-                        } else {
-                            p.border
-                        },
+                        p.border,
                     );
                 }
                 painter.text(
@@ -1657,7 +1643,7 @@ impl RicepaperApp {
                     Align2::CENTER_CENTER,
                     "\u{00D7}",
                     FontId::proportional(14.0),
-                    if on_accent { Color32::WHITE } else { p.text },
+                    p.text,
                 );
             } else if doc.is_dirty() && skin == Theme::Macos {
                 painter.circle_filled(close_rect.center(), 3.5, p.subtle);
@@ -1679,24 +1665,14 @@ impl RicepaperApp {
         );
         let plus_resp = ui.interact(plus, ui.id().with("tab-new"), Sense::click());
         if plus_resp.hovered() {
-            let fill = if skin == Theme::Phantom {
-                p.menu_hl
-            } else {
-                p.border
-            };
-            painter.rect_filled(plus, CornerRadius::same(p.radius.min(4)), fill);
+            painter.rect_filled(plus, CornerRadius::same(p.radius.min(4)), p.border);
         }
-        let plus_color = if skin == Theme::Phantom && plus_resp.hovered() {
-            Color32::WHITE
-        } else {
-            p.text
-        };
         painter.text(
             plus.center(),
             Align2::CENTER_CENTER,
             "+",
             FontId::proportional(16.0),
-            plus_color,
+            p.text,
         );
         if plus_resp.on_hover_text(tr(self.lang, "New")).clicked() {
             self.actions.push(Action::New);
@@ -1764,6 +1740,10 @@ impl RicepaperApp {
                 }
             });
         }
+        self.run_find(ctx, run);
+    }
+
+    fn run_find(&mut self, ctx: &egui::Context, run: Option<&str>) {
         match run {
             Some("next") => self.find_step(ctx, true),
             Some("prev") => self.find_step(ctx, false),
@@ -1987,6 +1967,11 @@ impl RicepaperApp {
         let dark = p.dark;
         let syntax = self.syntax().filter(|_| self.settings.highlight);
         let layout_font = font.clone();
+        let syntax_style = if self.skin == Theme::Phantom {
+            skin::phantom_syntax_style
+        } else {
+            skin::syntax_style
+        };
         let cache = &mut self.highlight_cache;
         let mut layouter = move |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap_width: f32| {
             let text = buf.as_str();
@@ -2002,7 +1987,7 @@ impl RicepaperApp {
                         if span.start > last {
                             job.append(&text[last..span.start], 0.0, plain.clone());
                         }
-                        let (color, italics) = skin::syntax_style(span.kind, dark);
+                        let (color, italics) = syntax_style(span.kind, dark);
                         let mut format = TextFormat::simple(layout_font.clone(), color);
                         format.italics = italics;
                         job.append(&text[span.start..span.end], 0.0, format);
@@ -2097,13 +2082,13 @@ impl RicepaperApp {
                     ));
                     ui.add_space(10.0);
                     buttons_row(ui, |ui| {
-                        if ui.button(tr(l, "Cancel")).clicked() {
+                        if dialog_button(ui, tr(l, "Cancel"), false, true).clicked() {
                             choice = Some("cancel");
                         }
-                        if ui.button(tr(l, "Don't save")).clicked() {
+                        if dialog_button(ui, tr(l, "Don't save"), false, true).clicked() {
                             choice = Some("discard");
                         }
-                        if ui.button(tr(l, "Save")).clicked() {
+                        if dialog_button(ui, tr(l, "Save"), true, true).clicked() {
                             choice = Some("save");
                         }
                     });
@@ -2137,7 +2122,7 @@ impl RicepaperApp {
                             let target = PathBuf::from(&dlg.dir_text);
                             dlg.enter(target);
                         }
-                        if ui.button(tr(l, "Up")).clicked()
+                        if dialog_button(ui, tr(l, "Up"), false, true).clicked()
                             && let Some(parent) = dlg.dir.parent().map(Path::to_path_buf)
                         {
                             dlg.enter(parent);
@@ -2219,7 +2204,7 @@ impl RicepaperApp {
                         });
                     ui.add_space(4.0);
                     buttons_row(ui, |ui| {
-                        if ui.button(tr(l, "Cancel")).clicked() {
+                        if dialog_button(ui, tr(l, "Cancel"), false, true).clicked() {
                             outcome = Some("cancel");
                         }
                         let label = if dlg.mode == DialogMode::Open {
@@ -2227,7 +2212,7 @@ impl RicepaperApp {
                         } else {
                             tr(l, "Save")
                         };
-                        if ui.button(label).clicked() {
+                        if dialog_button(ui, label, true, true).clicked() {
                             outcome = Some("ok");
                         }
                     });
@@ -2278,10 +2263,10 @@ impl RicepaperApp {
                     ));
                     ui.add_space(10.0);
                     buttons_row(ui, |ui| {
-                        if ui.button(tr(l, "Cancel")).clicked() {
+                        if dialog_button(ui, tr(l, "Cancel"), false, true).clicked() {
                             choice = Some(false);
                         }
-                        if ui.button(tr(l, "Overwrite")).clicked() {
+                        if dialog_button(ui, tr(l, "Overwrite"), true, true).clicked() {
                             choice = Some(true);
                         }
                     });
@@ -2319,10 +2304,10 @@ impl RicepaperApp {
                     }
                     ui.add_space(6.0);
                     buttons_row(ui, |ui| {
-                        if ui.button(tr(l, "Cancel")).clicked() {
+                        if dialog_button(ui, tr(l, "Cancel"), false, true).clicked() {
                             choice = Some(false);
                         }
-                        if ui.button(tr(l, "Go")).clicked() {
+                        if dialog_button(ui, tr(l, "Go"), true, true).clicked() {
                             choice = Some(true);
                         }
                     });
@@ -2344,10 +2329,10 @@ impl RicepaperApp {
                     ui.label(format!("{} {}", path.display(), tr(l, "looks like a binary file. Opening it as text may show garbage and saving may damage it.")));
                     ui.add_space(10.0);
                     buttons_row(ui, |ui| {
-                        if ui.button(tr(l, "Cancel")).clicked() {
+                        if dialog_button(ui, tr(l, "Cancel"), false, true).clicked() {
                             choice = Some(false);
                         }
-                        if ui.button(tr(l, "Open anyway")).clicked() {
+                        if dialog_button(ui, tr(l, "Open anyway"), true, true).clicked() {
                             choice = Some(true);
                         }
                     });
@@ -2365,7 +2350,7 @@ impl RicepaperApp {
                     ui.label(&text);
                     ui.add_space(10.0);
                     buttons_row(ui, |ui| {
-                        if ui.button(tr(l, "OK")).clicked() {
+                        if dialog_button(ui, tr(l, "OK"), true, true).clicked() {
                             done = true;
                         }
                     });
@@ -2426,10 +2411,10 @@ impl RicepaperApp {
                         });
                     ui.add_space(8.0);
                     buttons_row(ui, |ui| {
-                        if ui.button(tr(l, "Cancel")).clicked() {
+                        if dialog_button(ui, tr(l, "Cancel"), false, true).clicked() {
                             choice = Some(false);
                         }
-                        if ui.button(tr(l, "OK")).clicked() {
+                        if dialog_button(ui, tr(l, "OK"), true, true).clicked() {
                             choice = Some(true);
                         }
                     });
@@ -2495,13 +2480,10 @@ impl RicepaperApp {
                     );
                     ui.add_space(8.0);
                     buttons_row(ui, |ui| {
-                        if ui.button(tr(l, "Cancel")).clicked() {
+                        if dialog_button(ui, tr(l, "Cancel"), false, true).clicked() {
                             choice = Some(false);
                         }
-                        if ui
-                            .add_enabled(ready, egui::Button::new(tr(l, "Print")))
-                            .clicked()
-                        {
+                        if dialog_button(ui, tr(l, "Print"), true, ready).clicked() {
                             choice = Some(true);
                         }
                     });
@@ -2539,7 +2521,7 @@ impl RicepaperApp {
                     });
                     ui.add_space(8.0);
                     buttons_row(ui, |ui| {
-                        if ui.button(tr(l, "OK")).clicked() {
+                        if dialog_button(ui, tr(l, "OK"), true, true).clicked() {
                             done = true;
                         }
                     });
@@ -2551,36 +2533,38 @@ impl RicepaperApp {
             Dialog::Shortcuts => {
                 let mut done = false;
                 modal(ctx, tr(l, "Keyboard shortcuts"), |ui| {
-                    egui::Grid::new("shortcuts")
-                        .num_columns(2)
-                        .striped(true)
-                        .show(ui, |ui| {
-                            for (key, label) in [
-                                ("Ctrl+N", tr(l, "New")),
-                                ("Ctrl+O", tr(l, "Open...")),
-                                ("Ctrl+S", tr(l, "Save")),
-                                ("Ctrl+Shift+S", tr(l, "Save As...")),
-                                ("Ctrl+P", tr(l, "Print...")),
-                                ("Ctrl+W", tr(l, "Close tab")),
-                                ("Ctrl+Z / Ctrl+Y", tr(l, "Undo")),
-                                ("Ctrl+X / C / V", tr(l, "Cut")),
-                                ("Ctrl+A", tr(l, "Select all")),
-                                ("F5", tr(l, "Time/Date")),
-                                ("Ctrl+F", tr(l, "Find...")),
-                                ("F3 / Shift+F3", tr(l, "Find next")),
-                                ("Ctrl+H", tr(l, "Replace...")),
-                                ("Ctrl+G", tr(l, "Go to line...")),
-                                ("Ctrl + / - / 0", tr(l, "Zoom")),
-                                ("Ctrl+Q", tr(l, "Exit")),
-                            ] {
-                                ui.label(RichText::new(key).monospace());
-                                ui.label(label);
-                                ui.end_row();
-                            }
-                        });
+                    let mut grid = egui::Grid::new("shortcuts").num_columns(2).striped(true);
+                    // Tighter rows keep the list inside a low Phantom window.
+                    if self.skin == Theme::Phantom && ctx.content_rect().height() < 560.0 {
+                        grid = grid.min_row_height(16.0).spacing(egui::vec2(12.0, 1.0));
+                    }
+                    grid.show(ui, |ui| {
+                        for (key, label) in [
+                            ("Ctrl+N", tr(l, "New")),
+                            ("Ctrl+O", tr(l, "Open...")),
+                            ("Ctrl+S", tr(l, "Save")),
+                            ("Ctrl+Shift+S", tr(l, "Save As...")),
+                            ("Ctrl+P", tr(l, "Print...")),
+                            ("Ctrl+W", tr(l, "Close tab")),
+                            ("Ctrl+Z / Ctrl+Y", tr(l, "Undo")),
+                            ("Ctrl+X / C / V", tr(l, "Cut")),
+                            ("Ctrl+A", tr(l, "Select all")),
+                            ("F5", tr(l, "Time/Date")),
+                            ("Ctrl+F", tr(l, "Find...")),
+                            ("F3 / Shift+F3", tr(l, "Find next")),
+                            ("Ctrl+H", tr(l, "Replace...")),
+                            ("Ctrl+G", tr(l, "Go to line...")),
+                            ("Ctrl + / - / 0", tr(l, "Zoom")),
+                            ("Ctrl+Q", tr(l, "Exit")),
+                        ] {
+                            ui.label(RichText::new(key).monospace());
+                            ui.label(label);
+                            ui.end_row();
+                        }
+                    });
                     ui.add_space(8.0);
                     buttons_row(ui, |ui| {
-                        if ui.button(tr(l, "OK")).clicked() {
+                        if dialog_button(ui, tr(l, "OK"), true, true).clicked() {
                             done = true;
                         }
                     });
@@ -2612,18 +2596,19 @@ impl RicepaperApp {
 
 /// Fixed-width check-mark column so all menu labels line up.
 fn gutter<'a>(checked: Option<bool>) -> egui::Atom<'a> {
-    let mark = if checked == Some(true) {
-        "\u{2713}"
-    } else {
-        ""
+    // The Phantom fallback chain has only the heavy check mark.
+    let mark = match checked {
+        Some(true) if PHANTOM_DIALOGS.load(Ordering::Relaxed) => "\u{2714}",
+        Some(true) => "\u{2713}",
+        _ => "",
     };
     RichText::new(mark).atom_size(Vec2::new(16.0, 14.0))
 }
 
 /// German keyboards label Ctrl as "Strg"; set once per frame from the UI language.
 static GERMAN_KEYS: AtomicBool = AtomicBool::new(false);
-/// Set each frame so dialog titles can be drawn uppercase in the Phantom skin.
-static UPPERCASE_TITLES: AtomicBool = AtomicBool::new(false);
+/// Set each frame: dialogs use uppercase titles and slanted buttons in Phantom.
+static PHANTOM_DIALOGS: AtomicBool = AtomicBool::new(false);
 
 /// Shortcut label in the UI language ("Ctrl+S" or "Strg+S").
 pub fn shortcut_label(shortcut: &str, german: bool) -> String {
@@ -2665,7 +2650,7 @@ fn item(
 }
 
 fn modal(ctx: &egui::Context, title: &str, add: impl FnOnce(&mut egui::Ui)) {
-    let title = if UPPERCASE_TITLES.load(Ordering::Relaxed) {
+    let title = if PHANTOM_DIALOGS.load(Ordering::Relaxed) {
         title.to_uppercase()
     } else {
         title.to_owned()
@@ -2675,6 +2660,19 @@ fn modal(ctx: &egui::Context, title: &str, add: impl FnOnce(&mut egui::Ui)) {
         .resizable(false)
         .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
         .show(ctx, add);
+}
+
+/// A dialog button; slanted in Phantom, `primary` marks the confirming one.
+fn dialog_button(ui: &mut egui::Ui, label: &str, primary: bool, enabled: bool) -> egui::Response {
+    if !PHANTOM_DIALOGS.load(Ordering::Relaxed) {
+        return ui.add_enabled(enabled, egui::Button::new(label));
+    }
+    let tone = if primary {
+        phantom::Tone::Main
+    } else {
+        phantom::Tone::Light
+    };
+    phantom::button(ui, label, label, tone, enabled)
 }
 
 /// Dialog buttons, right-aligned. Added right to left: the first button is
@@ -2689,6 +2687,10 @@ fn buttons_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 }
 
 impl eframe::App for RicepaperApp {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        phantom::fix_input(ctx, raw);
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -2713,7 +2715,37 @@ impl eframe::App for RicepaperApp {
         self.handle_file_drop(ctx);
         self.update_stats();
         GERMAN_KEYS.store(self.lang == Lang::De, Ordering::Relaxed);
-        UPPERCASE_TITLES.store(self.skin == Theme::Phantom, Ordering::Relaxed);
+        PHANTOM_DIALOGS.store(self.skin == Theme::Phantom, Ordering::Relaxed);
+        phantom::sync_frame(ctx, self.skin == Theme::Phantom);
+        if self.skin == Theme::Phantom {
+            self.show_phantom(ctx);
+        } else {
+            self.show_classic(ctx);
+        }
+
+        self.dialogs(ctx);
+        if self.skin == Theme::Phantom {
+            phantom::edges(ctx);
+        }
+        let actions = std::mem::take(&mut self.actions);
+        for action in actions {
+            self.run(ctx, action);
+        }
+
+        let title = self.window_title();
+        if title != self.last_title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.last_title = title;
+        }
+        if self.allow_close {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+}
+
+impl RicepaperApp {
+    /// Windows 10, Luna and Mac chrome.
+    fn show_classic(&mut self, ctx: &egui::Context) {
         let p = self.palette();
         let skin = self.skin;
         let panel =
@@ -2739,7 +2771,6 @@ impl eframe::App for RicepaperApp {
                 let line = match skin {
                     Theme::Macos => p.border,
                     Theme::Luna => rgb(0xD6D2C2),
-                    Theme::Phantom => p.border,
                     _ => p.edit_bg,
                 };
                 ui.painter().hline(
@@ -2848,21 +2879,6 @@ impl eframe::App for RicepaperApp {
                     ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| self.editor(ui));
                 }
             });
-
-        self.dialogs(ctx);
-        let actions = std::mem::take(&mut self.actions);
-        for action in actions {
-            self.run(ctx, action);
-        }
-
-        let title = self.window_title();
-        if title != self.last_title {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
-            self.last_title = title;
-        }
-        if self.allow_close {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
     }
 }
 
