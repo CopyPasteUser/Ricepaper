@@ -11,7 +11,7 @@ Tabs, find and replace, and light syntax highlighting. Written in Rust (egui); f
 
 [Features](#features) · [Install](#install) · [Shortcuts](#shortcuts) · [Configuration](#configuration)
 
-**Linux** · **X11 and Wayland** · **MIT licensed**
+**Version 1.0** · **Linux** · **X11 and Wayland** · **MIT licensed**
 
 </div>
 
@@ -33,6 +33,12 @@ Tabs, find and replace, and light syntax highlighting. Written in Rust (egui); f
 - Live dark/light mode via XDG portal (Luna stays light), EN/DE UI (`Strg`/`Umschalt`/`Entf`), AccessKit labels.
 
 ## Install
+
+**Finished program (Linux x86_64):** download the archive from
+[Releases](https://github.com/CopyPasteUser/Ricepaper/releases/latest), unpack it and run
+`./install.sh`. It installs for your user only; no root rights and no Rust needed.
+
+**From source:** needs a current [Rust toolchain](https://rustup.rs/).
 
 ```bash
 git clone https://github.com/CopyPasteUser/Ricepaper.git
