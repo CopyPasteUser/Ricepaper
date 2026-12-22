@@ -2035,6 +2035,12 @@ impl RicepaperApp {
                 .min_size(avail)
                 .layouter(&mut layouter)
                 .show(ui);
+            if output.response.has_focus()
+                && let Some(range) = output.cursor_range
+                && let Some(fix) = selected_line_ends(&output.galley, &range, p.sel_fg)
+            {
+                ui.painter().galley(output.galley_pos, fix, p.sel_fg);
+            }
             changed = output.response.changed();
             cursor_info = output
                 .cursor_range
@@ -2538,30 +2544,36 @@ impl RicepaperApp {
                     if self.skin == Theme::Phantom && ctx.content_rect().height() < 560.0 {
                         grid = grid.min_row_height(16.0).spacing(egui::vec2(12.0, 1.0));
                     }
-                    grid.show(ui, |ui| {
-                        for (key, label) in [
-                            ("Ctrl+N", tr(l, "New")),
-                            ("Ctrl+O", tr(l, "Open...")),
-                            ("Ctrl+S", tr(l, "Save")),
-                            ("Ctrl+Shift+S", tr(l, "Save As...")),
-                            ("Ctrl+P", tr(l, "Print...")),
-                            ("Ctrl+W", tr(l, "Close tab")),
-                            ("Ctrl+Z / Ctrl+Y", tr(l, "Undo")),
-                            ("Ctrl+X / C / V", tr(l, "Cut")),
-                            ("Ctrl+A", tr(l, "Select all")),
-                            ("F5", tr(l, "Time/Date")),
-                            ("Ctrl+F", tr(l, "Find...")),
-                            ("F3 / Shift+F3", tr(l, "Find next")),
-                            ("Ctrl+H", tr(l, "Replace...")),
-                            ("Ctrl+G", tr(l, "Go to line...")),
-                            ("Ctrl + / - / 0", tr(l, "Zoom")),
-                            ("Ctrl+Q", tr(l, "Exit")),
-                        ] {
-                            ui.label(RichText::new(key).monospace());
-                            ui.label(label);
-                            ui.end_row();
-                        }
-                    });
+                    // The title, the button and the margins keep their place; only the list scrolls.
+                    let room = (ctx.content_rect().height() - 130.0).max(80.0);
+                    egui::ScrollArea::vertical()
+                        .max_height(room)
+                        .show(ui, |ui| {
+                            grid.show(ui, |ui| {
+                                for (key, label) in [
+                                    ("Ctrl+N", tr(l, "New")),
+                                    ("Ctrl+O", tr(l, "Open...")),
+                                    ("Ctrl+S", tr(l, "Save")),
+                                    ("Ctrl+Shift+S", tr(l, "Save As...")),
+                                    ("Ctrl+P", tr(l, "Print...")),
+                                    ("Ctrl+W", tr(l, "Close tab")),
+                                    ("Ctrl+Z / Ctrl+Y", tr(l, "Undo")),
+                                    ("Ctrl+X / C / V", tr(l, "Cut")),
+                                    ("Ctrl+A", tr(l, "Select all")),
+                                    ("F5", tr(l, "Time/Date")),
+                                    ("Ctrl+F", tr(l, "Find...")),
+                                    ("F3 / Shift+F3", tr(l, "Find next")),
+                                    ("Ctrl+H", tr(l, "Replace...")),
+                                    ("Ctrl+G", tr(l, "Go to line...")),
+                                    ("Ctrl + / - / 0", tr(l, "Zoom")),
+                                    ("Ctrl+Q", tr(l, "Exit")),
+                                ] {
+                                    ui.label(RichText::new(key).monospace());
+                                    ui.label(label);
+                                    ui.end_row();
+                                }
+                            });
+                        });
                     ui.add_space(8.0);
                     buttons_row(ui, |ui| {
                         if dialog_button(ui, tr(l, "OK"), true, true).clicked() {
@@ -2660,6 +2672,57 @@ fn modal(ctx: &egui::Context, title: &str, add: impl FnOnce(&mut egui::Ui)) {
         .resizable(false)
         .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
         .show(ctx, add);
+}
+
+/// egui leaves the last character of every selected line but the final one in
+/// its normal colour. Returns just those characters in `color`, laid out so
+/// they cover the originals when painted at the same position.
+fn selected_line_ends(
+    galley: &egui::Galley,
+    range: &CCursorRange,
+    color: Color32,
+) -> Option<std::sync::Arc<egui::Galley>> {
+    let [min, max] = range.sorted_cursors();
+    let (min, max) = (
+        galley.layout_from_cursor(min),
+        galley.layout_from_cursor(max),
+    );
+    if min.row >= max.row {
+        return None;
+    }
+    let mut rows = Vec::new();
+    for (index, placed) in galley.rows[min.row..max.row].iter().enumerate() {
+        let count = placed.row.glyphs.len();
+        let Some(last) = placed.row.glyphs.last() else {
+            continue;
+        };
+        if index == 0 && min.column >= count {
+            continue;
+        }
+        // One quad per character; egui appends the selection rectangle behind the text.
+        let quad = last.first_vertex..last.first_vertex + 4;
+        let mut placed = placed.clone();
+        let mesh = &mut std::sync::Arc::make_mut(&mut placed.row).visuals.mesh;
+        mesh.indices = mesh
+            .indices
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .filter(|t| t.iter().all(|i| quad.contains(i)))
+            .flatten()
+            .copied()
+            .collect();
+        for v in mesh.vertices[quad.start as usize..quad.end as usize].iter_mut() {
+            v.color = color;
+        }
+        rows.push(placed);
+    }
+    if rows.is_empty() {
+        return None;
+    }
+    let mut ends = galley.clone();
+    ends.rows = rows;
+    Some(std::sync::Arc::new(ends))
 }
 
 /// A dialog button; slanted in Phantom, `primary` marks the confirming one.
@@ -2903,6 +2966,42 @@ fn droppable_paths(files: Vec<egui::DroppedFile>) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn line_ends_cover_only_fully_selected_lines() {
+        let ctx = egui::Context::default();
+        let mut found = Vec::new();
+        let mut output = ctx.run(egui::RawInput::default(), |ctx| {
+            let galley = ctx.fonts_mut(|f| {
+                f.layout_no_wrap(
+                    "ab\n\ncd\nef".into(),
+                    FontId::monospace(14.0),
+                    Color32::BLACK,
+                )
+            });
+            let ends = |a, b| {
+                let range = CCursorRange::two(CCursor::new(a), CCursor::new(b));
+                selected_line_ends(&galley, &range, Color32::WHITE).map_or(0, |g| g.rows.len())
+            };
+            // One line; past the first line's end; empty line skipped; two full lines.
+            found = vec![ends(0, 2), ends(2, 5), ends(0, 5), ends(0, 8)];
+            // With egui's selection painted in, still only the character itself.
+            let mut painted = galley.clone();
+            let range = CCursorRange::two(CCursor::new(0), CCursor::new(8));
+            egui::text_selection::visuals::paint_text_selection(
+                &mut painted,
+                &ctx.style().visuals,
+                &range,
+                None,
+            );
+            let ends = selected_line_ends(&painted, &range, Color32::WHITE).unwrap();
+            for placed in &ends.rows {
+                assert_eq!(placed.row.visuals.mesh.indices.len(), 6);
+            }
+        });
+        output.textures_delta.clear();
+        assert_eq!(found, [0, 0, 1, 2]);
+    }
 
     #[test]
     fn dropped_files_open_and_directories_are_skipped() {
