@@ -15,9 +15,9 @@ Tabs, find and replace, and light syntax highlighting. Written in Rust (egui); f
 
 </div>
 
-| Windows 10 | XP Luna |
+| Cobalt | Luna |
 | :---: | :---: |
-| [![Ricepaper in the Windows 10 look](docs/screenshots/windows10.png)](docs/screenshots/windows10.png) | [![Ricepaper in the XP Luna look](docs/screenshots/luna.png)](docs/screenshots/luna.png) |
+| [![Ricepaper in the Cobalt look](docs/screenshots/windows10.png)](docs/screenshots/windows10.png) | [![Ricepaper in the Luna look](docs/screenshots/luna.png)](docs/screenshots/luna.png) |
 | **Meridian (macOS-like)** | **Phantom** |
 | [![Ricepaper in the Meridian look](docs/screenshots/macos.png)](docs/screenshots/macos.png) | [![Ricepaper in the Phantom look](docs/screenshots/phantom.png)](docs/screenshots/phantom.png) |
 
