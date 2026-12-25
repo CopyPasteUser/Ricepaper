@@ -1299,13 +1299,10 @@ impl RicepaperApp {
         });
         self.appearance_menu(ui);
         ui.menu_button((gutter(None), tr(l, "Language")), |ui| {
-            for (label, language) in [
-                ("Automatic", Language::Auto),
-                ("English", Language::English),
-                ("German", Language::German),
-            ] {
+            for language in Language::ALL {
                 let on = self.settings.language == language;
-                self.push_check(ui, tr(l, label), on, Action::SetLanguage(language));
+                let label = crate::i18n::language_menu_label(l, language);
+                self.push_check(ui, &label, on, Action::SetLanguage(language));
             }
         });
     }
