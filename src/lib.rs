@@ -1,4 +1,5 @@
 //! Ricepaper: a lightweight, riceable text editor for the RiceBowl desktop.
+pub mod active_theme;
 pub mod config;
 pub mod document;
 pub mod highlight;

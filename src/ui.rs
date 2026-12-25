@@ -249,6 +249,8 @@ pub struct RicepaperApp {
     /// Desktop preference from the RiceBowl rice (portal), `None` when unknown.
     system_dark: Option<bool>,
     _scheme_watcher: system_scheme::Watcher,
+    active_theme: Option<crate::active_theme::ActiveTheme>,
+    _theme_watcher: Option<crate::active_theme::Watcher>,
     /// Last seen window focus, to re-detect the live rice on regaining it.
     was_focused: bool,
     docs: Vec<Document>,
@@ -322,6 +324,8 @@ impl RicepaperApp {
             dark: false,
             system_dark: system_scheme::current(),
             _scheme_watcher: system_scheme::Watcher::start(ctx.clone()),
+            active_theme: crate::active_theme::load(),
+            _theme_watcher: crate::active_theme::Watcher::start(ctx.clone()),
             was_focused: true,
             docs: vec![Document::new(0)],
             active: 0,
@@ -372,7 +376,10 @@ impl RicepaperApp {
     }
 
     fn palette(&self) -> Palette {
-        skin::palette(self.skin, self.dark)
+        let custom = (self.settings.theme == Theme::System)
+            .then_some(self.active_theme.as_ref())
+            .flatten();
+        skin::palette_with_override(self.skin, self.dark, custom)
     }
 
     fn syntax(&self) -> Option<Syntax> {
@@ -387,20 +394,25 @@ impl RicepaperApp {
 
     fn refresh_visuals(&mut self, ctx: &egui::Context) {
         self.dark = self.wants_dark(ctx);
-        skin::apply_visuals(ctx, self.skin, self.dark);
+        skin::apply_visuals_with_palette(ctx, self.skin, self.palette());
     }
 
     /// Re-resolve the `System` skin from the live rice. Only a real change
     /// reloads fonts and visuals; explicit skins are left alone. No timer:
-    /// called at focus gain and when the colour scheme changes.
+    /// called at focus gain, when `active-theme.toml` changes, or on scheme change.
     fn refresh_live_skin(&mut self, ctx: &egui::Context) {
         if self.settings.theme != Theme::System {
             return;
         }
+        let next_active = crate::active_theme::load();
         let skin = self.settings.theme.resolve(config::detect_rice());
-        if skin != self.skin {
+        if skin != self.skin || next_active != self.active_theme {
+            let skin_changed = skin != self.skin;
+            self.active_theme = next_active;
             self.skin = skin;
-            skin::load_fonts(ctx, skin);
+            if skin_changed {
+                skin::load_fonts(ctx, skin);
+            }
             self.refresh_visuals(ctx);
             ctx.request_repaint();
         }
@@ -2762,6 +2774,9 @@ impl eframe::App for RicepaperApp {
         let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
         let regained = focused && !self.was_focused;
         self.was_focused = focused;
+        if self._theme_watcher.as_ref().is_some_and(|w| w.take_changed()) {
+            self.refresh_live_skin(ctx);
+        }
         if let Some(dark) = self._scheme_watcher.take_change() {
             self.system_dark = Some(dark);
             self.refresh_live_skin(ctx);

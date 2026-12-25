@@ -2,18 +2,32 @@
 set -euo pipefail
 dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="${CARGO_HOME:-$HOME/.cargo}"
-if [ -f "$dir/Cargo.toml" ]; then
-    cargo install --path "$dir" --locked --force --root "$root"
+mode="system"
+[[ "${1:-}" == "--user" ]] && mode="user"
+if [[ "$mode" == "user" ]]; then
+    bindir="$HOME/.local/bin"
 else
-    # A release archive holds the finished program instead of the source.
-    mkdir -p "$root/bin"
-    install -m755 "$dir/ricepaper" "$root/bin/.ricepaper.new"
-    mv -f "$root/bin/.ricepaper.new" "$root/bin/ricepaper"
+    bindir="/usr/local/bin"
+fi
+if [ -f "$dir/Cargo.toml" ]; then
+    cargo build --manifest-path "$dir/Cargo.toml" --locked --release
+    src="$dir/target/release/ricepaper"
+else
+    src="$dir/ricepaper"
+fi
+if [[ "$mode" == "user" || "${EUID:-$(id -u)}" -eq 0 ]]; then
+    mkdir -p "$bindir"
+    install -m755 "$src" "$bindir/ricepaper"
+else
+    sudo install -m755 "$src" "$bindir/ricepaper"
+fi
+if [[ "$mode" == "system" && -d "$root/bin" ]]; then
+    ln -sf "$bindir/ricepaper" "$root/bin/ricepaper"
 fi
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 icons="$data/icons/hicolor"
 mkdir -p "$data/applications" "$icons/scalable/apps"
-sed "s|^Exec=ricepaper|Exec=$root/bin/ricepaper|" "$dir/packaging/ricepaper.desktop" > "$data/applications/ricepaper.desktop"
+sed "s|^Exec=ricepaper|Exec=$bindir/ricepaper|" "$dir/packaging/ricepaper.desktop" > "$data/applications/ricepaper.desktop"
 install -m644 "$dir/assets/icons/ricepaper.svg" "$icons/scalable/apps/ricepaper.svg"
 for size in 16 24 32 48 64 128 256; do
     mkdir -p "$icons/${size}x${size}/apps"
@@ -23,4 +37,4 @@ done
 rm -f "$icons/scalable/apps/io.github.copypasteuser.ricepaper.svg"
 command -v update-desktop-database >/dev/null && update-desktop-database "$data/applications" || true
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$icons" || true
-echo "Installed Ricepaper to $root/bin/ricepaper"
+echo "Installed Ricepaper to $bindir/ricepaper"
